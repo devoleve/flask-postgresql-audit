@@ -3,7 +3,7 @@
 Here you can see the full list of changes between each Flask-PostgreSQL-Audit
 release.
 
-## Unreleased
+## 1.2.1 (2026-12-21)
 
 -   Register the `XID8` type when `flask_postgresql_audit` is imported rather than in `init_app`, so generated migrations that use `postgresql.XID8()` load in processes that never call `init_app`.
 -   Find the legacy `native_transaction_id` exclusion constraint through the connection's `search_path` when no audit schema is configured, instead of assuming `public`.
