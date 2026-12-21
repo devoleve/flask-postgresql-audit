@@ -7,7 +7,7 @@ description: Use when starting, continuing, or finishing a GitHub milestone in t
 
 ## Overview
 
-Deliver a `higamigu/flask-postgresql-audit` GitHub milestone as reviewed batches of PRs on a release branch, then merge to `main` and publish to PyPI only after explicit user approval. Choose implementation details in-thread. Ask the user only for: milestone reviewer selection, decisions with genuine product trade-offs, and final approval to merge/release to `main`.
+Deliver a `higamigu/flask-postgresql-audit` GitHub milestone as reviewed batches of PRs on a release branch, then merge to `main` and publish to PyPI only after explicit user approval. Choose implementation details in-thread. Ask the user only for: milestone reviewer selection, decisions with genuine product trade-offs, how to handle existing contributor PRs, and final approval to merge/release to `main`.
 
 **REQUIRED SUB-SKILLS:** `test-driven-development` and `verification-before-completion`.
 
@@ -43,6 +43,7 @@ Deliver a `higamigu/flask-postgresql-audit` GitHub milestone as reviewed batches
     5. Call `link_issue`.
 
     Never silently drop a gap.
+- **Contributor PRs:** If an open contributor PR already addresses a milestone issue (even if it targets `main` or another branch), always ask the user how to handle it before closing it, superseding it, integrating its changes manually, retargeting its base, or merging it into a batch branch. Never decide unilaterally. Present concrete options (for example: retarget the contributor PR to the batch branch and merge it there, fold the work into the batch PR and close the old PR, or leave it out) and wait for the user's decision.
 - **Merge method & CI gates:**
   - Merge via `pull_request_merge` with `method: "rebase"` and `expectedHeadSha`. `main` requires linear history, so never squash or create merge commits.
   - **Never pass `auto: true`.** Auto-merge is disabled for this repository, and the ruleset requires no status checks, so nothing would gate it if auto-merge were ever enabled. You are the gate: merge manually, and never merge on failing or pending checks.
@@ -57,17 +58,20 @@ Deliver a `higamigu/flask-postgresql-audit` GitHub milestone as reviewed batches
 1. **Kick off milestone & pick reviewer.**
    - Check local state: `git status` must be clean (otherwise ask the user what to do with the changes), then `git switch main && git pull --ff-only && git fetch --prune`.
    - Inspect open issues, labels, and dependencies in the target milestone: `gh issue list -R higamigu/flask-postgresql-audit --milestone X.Y.Z --state open`. Read each issue body.
+   - Inspect open PRs for existing contributor work touching milestone issues: `gh pr list -R higamigu/flask-postgresql-audit --state open`. Include how to handle each contributor PR in the kickoff question.
    - Classify the milestone type (patch, minor, or major).
    - Call `orchestrator_capabilities` once. Select 3 concrete candidate reviewer targets from enabled providers (`canRunChildTask: true`) and mark 1 as `(Recommended)` with a 1-line rationale tied to the milestone type.
    - Ask the user in **one** message:
      - which reviewer to use (explicitly allowing a manual pick);
      - every product trade-off already visible in the issue bodies, such as dropping a supported version, or an issue that suggests an API change in a patch milestone;
+     - how to handle each open contributor PR touching milestone issues (retarget/merge into the batch branch, fold in and close, or leave out);
      - the proposed ordered batches.
 
      Start the CI/coverage batch first when it adds coverage that later batches rely on.
    - After the user answers: `git switch -c release/vX.Y.Z && git push -u origin release/vX.Y.Z`.
 2. **Implement each batch test-first.**
    - Branch off updated `release/vX.Y.Z`. Use `gh issue develop <issue> --base release/vX.Y.Z` when tracking a single primary issue in GitHub's sidebar.
+   - If an open contributor PR addresses a batch issue, apply the handling the user chose (for example, retarget its base to the batch branch and merge it there, or fold its changes into the batch PR and close it).
    - Call `link_issue` for each issue in the batch.
    - Follow `test-driven-development`: each issue gets a test that fails on the current code before the fix, and you watch it fail. See **Testing traps** below.
    - Split commits logically and run the local gates before every push:
@@ -185,6 +189,7 @@ Deliver a `higamigu/flask-postgresql-audit` GitHub milestone as reviewed batches
 | Required CI | Every check run on the exact head SHA green. Ruleset enforces nothing; never `auto: true` |
 | Milestone on PRs/issues | `gh pr edit` / `gh issue edit --milestone` (T3 tools have no milestone field) |
 | Remaining work | Milestone open issues minus the `Closes #N` lines of PRs into `release/vX.Y.Z` (issues stay open until the release PR) |
+| Contributor PRs | Always ask the user how to handle open contributor PRs touching milestone issues before closing, superseding, retargeting, or merging them into a batch branch |
 | Release | After approval: merge, bump `__version__` + `CHANGES.md` on `main`, wait for CI, push annotated tag `vX.Y.Z` |
 | Release assets | PyPI wheel + sdist; GitHub release with wheel, sdist, `SHA256SUMS.txt` |
 
@@ -195,6 +200,7 @@ Deliver a `higamigu/flask-postgresql-audit` GitHub milestone as reviewed batches
 | "Hardcode one reviewer model or pick silently" | Call `orchestrator_capabilities`, propose 3 milestone-tailored models (1 recommended) + manual pick, and wait for user choice |
 | "Requested model isn't in capabilities; I'll pick a close one" | Report unavailability to the user and wait — never substitute models unasked |
 | "One PR per issue for 8 issues" | Batch 2–6 related issues; break down with logical conventional commits |
+| "Contributor PR fixes a milestone issue; I'll close it or retarget it myself" | Always ask the user how to handle every open contributor PR before closing, superseding, retargeting, or merging it into a batch branch |
 | "Batch 1 merged, the open issue list is my to-do list" | Issues stay open until the release PR; subtract PRs merged into `release/vX.Y.Z`, and fold in newly added issues |
 | "Squash-merge is fine" | Rebase-and-merge only (`method: "rebase"`) |
 | "I'll set `auto: true` so it merges when CI passes" | No checks are required, so it merges now. Wait for green and merge manually |
