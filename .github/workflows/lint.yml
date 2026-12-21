@@ -1,8 +1,12 @@
 name: Lint
 
 on:
-  - push
-  - pull_request
+  push:
+    # Tags are covered by the release workflow, which calls this one.
+    branches:
+      - "**"
+  pull_request:
+  workflow_call:
 
 jobs:
   lint:
