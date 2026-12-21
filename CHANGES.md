@@ -3,7 +3,7 @@
 Here you can see the full list of changes between each Flask-PostgreSQL-Audit
 release.
 
-## Unreleased
+## 1.2.3 (2026-12-21)
 
 -   Ignore empty or invalid client addresses instead of letting PostgreSQL's `INET` parser abort the application's write; invalid values are logged and stored as `NULL`.
 -   Check only pending session changes when deciding whether to create a transaction row, instead of scanning every loaded audited object on each flush.
