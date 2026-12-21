@@ -69,8 +69,8 @@ def setup_db(audit: "PostgreSQLAudit"):
                 upgrade_ops.ops.append(SchemaCreate(audit.context["schema_name"]))
 
             # Alembic cannot reflect exclusion constraints, so the legacy
-            # native transaction ID constraint of 1.0.x must be dropped
-            # explicitly before the unique constraint of 1.1.x is created.
+            # native transaction ID exclusion constraint used before 1.2.0
+            # must be dropped explicitly before the unique constraint is created.
             if constraint_op := legacy_constraint_op(
                 connection, audit.context["schema_name"]
             ):

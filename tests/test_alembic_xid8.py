@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import contextlib
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +13,10 @@ from alembic.migration import MigrationContext
 from alembic.operations import ops
 
 from flask_postgresql_audit.alembic import apply_xid8_type_changes
+from flask_postgresql_audit.alembic.constraint import (
+    CREATE_BTREE_GIST,
+    legacy_constraint_op,
+)
 from flask_postgresql_audit.alembic.xid8 import XID8AlterColumnOp
 from flask_postgresql_audit.types import XID8
 
@@ -105,9 +112,9 @@ class TestXID8AlembicSupport:
 
 @pytest.mark.usefixtures("test_client")
 class TestXID8LegacyMigrationGeneration:
-    """Autogenerate must produce a runnable migration for a 1.0.x database."""
+    """Autogenerate must produce a runnable migration for a pre-1.2.0 database."""
 
-    def _revert_to_legacy_layout(self):
+    def _revert_to_legacy_layout(self, connection=None):
         schema = audit.schema_name or "public"
         prefix = "" if schema == "public" else f"{schema}."
 
@@ -136,7 +143,9 @@ class TestXID8LegacyMigrationGeneration:
             ),
         ]
 
-        with db.engine.begin() as connection:
+        with contextlib.ExitStack() as stack:
+            if connection is None:
+                connection = stack.enter_context(db.engine.begin())
             for statement in statements:
                 connection.execute(sa.text(statement))
 
@@ -205,6 +214,11 @@ class TestXID8LegacyMigrationGeneration:
             for type_ in self._native_transaction_columns().values()
         )
         assert self._native_transaction_constraint() == "u"
+        assert CREATE_BTREE_GIST in generated
+
+        # 1.2.0 no longer manages btree_gist, so downgrade must not rely on it.
+        with db.engine.begin() as connection:
+            connection.execute(sa.text("DROP EXTENSION IF EXISTS btree_gist"))
 
         downgrade(db.engine, alembic_config_path, revision="1")
 
@@ -222,3 +236,50 @@ class TestXID8LegacyMigrationGeneration:
             for type_ in self._native_transaction_columns().values()
         )
         assert self._native_transaction_constraint() == "u"
+
+    def test_finds_legacy_constraint_through_search_path(self):
+        schema = audit.schema_name or "public"
+
+        # Changes made on this connection are rolled back when it closes.
+        with db.engine.connect() as connection:
+            self._revert_to_legacy_layout(connection)
+            connection.execute(sa.text(f"SET LOCAL search_path TO {schema}, public"))
+
+            op = legacy_constraint_op(connection, None)
+
+            assert op is not None
+            assert op.statements == (
+                (
+                    f"ALTER TABLE {schema}.pga_transaction"
+                    " DROP CONSTRAINT pga_transaction_unique_native_tx_id"
+                ),
+            )
+
+    def test_warns_about_duplicate_native_transaction_ids(self):
+        schema = audit.schema_name or "public"
+
+        with db.engine.connect() as connection:
+            self._revert_to_legacy_layout(connection)
+            connection.execute(
+                sa.text(
+                    f"INSERT INTO {schema}.pga_transaction"
+                    " (native_transaction_id, issued_at) VALUES"
+                    " (42, NOW() - INTERVAL '2 hours'), (42, NOW())"
+                )
+            )
+
+            with pytest.warns(UserWarning, match="1 native_transaction_id"):
+                op = legacy_constraint_op(connection, audit.schema_name or None)
+
+            assert op is not None
+
+
+def test_xid8_registered_without_init_app():
+    """Generated migrations reference ``postgresql.XID8`` directly."""
+    code = (
+        "import flask_postgresql_audit\n"
+        "from sqlalchemy.dialects import postgresql\n"
+        "from flask_postgresql_audit.types import XID8\n"
+        "assert postgresql.XID8 is XID8\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)

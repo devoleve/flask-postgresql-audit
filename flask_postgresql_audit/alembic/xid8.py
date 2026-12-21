@@ -4,10 +4,10 @@ import sqlalchemy as sa
 from alembic.autogenerate import render, renderers
 from alembic.autogenerate.api import AutogenContext
 from alembic.operations import ops
-from sqlalchemy.dialects import postgresql
-from sqlalchemy.dialects.postgresql.base import PGDialect
 
-from ..types import XID8
+from ..types import XID8, register_xid8_type
+
+__all__ = ["XID8AlterColumnOp", "apply_xid8_type_changes", "register_xid8_type"]
 
 
 class XID8AlterColumnOp(ops.AlterColumnOp):
@@ -24,18 +24,6 @@ def render_xid8_alter_column(
 ) -> str:
     text = render._alter_column(autogen_context, op)
     return text[:-1] + f",\n           postgresql_using={op.postgresql_using!r})"
-
-
-def register_xid8_type() -> None:
-    """Register ``xid8`` with SQLAlchemy reflection and Alembic rendering."""
-    # Expose the type through the PostgreSQL dialect so Alembic renders it as
-    # ``postgresql.XID8()`` and imports the dialect in generated migrations.
-    XID8.__module__ = postgresql.__name__
-    if not hasattr(postgresql, "XID8"):
-        postgresql.XID8 = XID8  # ty: ignore[missing-attribute]
-
-    # Let SQLAlchemy reflect existing ``xid8`` columns with this type.
-    PGDialect.ischema_names.setdefault("xid8", XID8)  # ty: ignore[no-matching-overload]
 
 
 def _xid8_using_clause(op: ops.AlterColumnOp) -> str | None:
