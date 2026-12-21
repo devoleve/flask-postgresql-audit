@@ -3,8 +3,20 @@
 Here you can see the full list of changes between each Flask-PostgreSQL-Audit
 release.
 
+## Unreleased
+
+-   Register the `XID8` type when `flask_postgresql_audit` is imported rather than in `init_app`, so generated migrations that use `postgresql.XID8()` load in processes that never call `init_app`.
+-   Find the legacy `native_transaction_id` exclusion constraint through the connection's `search_path` when no audit schema is configured, instead of assuming `public`.
+-   Recreate the `btree_gist` extension, if missing, before restoring the legacy exclusion constraint on downgrade.
+-   Warn during autogenerate when existing `pga_transaction` rows share a `native_transaction_id`, which would make the new unique constraint fail.
+-   Document the PostgreSQL 13 requirement and the 1.2.0 upgrade steps in `README.md`.
+-   Add a release workflow that builds, publishes to PyPI and creates the GitHub release for `v*` tags.
+
 ## 1.2.0 (2026-11-13)
 
+-   **BREAKING CHANGE**: Require PostgreSQL 13 or newer for `pg_current_xact_id()` and the `xid8` type.
+-   **BREAKING CHANGE**: Generate and apply the `native_transaction_id` migration (with `reorder_migration_ops`) before deploying this version. Audited writes insert `xid8` values and fail while the column is still `bigint`.
+-   **BREAKING CHANGE**: `native_transaction_id` must be unique in `pga_transaction`. Rows the old exclusion constraint allowed (the same ID more than an hour apart, e.g. after restoring into a new cluster) must be resolved before migrating.
 -   Add support for psycopg 3 and make it the default PostgreSQL driver.
 -   Keep psycopg2 support available through the `psycopg2` optional dependency extra.
 -   Add support for Python 3.14 and 3.15.

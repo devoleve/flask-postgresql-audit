@@ -16,6 +16,9 @@ Forked from [PostgreSQL-Audit](https://github.com/kvesteri/postgresql-audit), tr
 -   Uses Alembic and Alembic-Utils to generate necessary database objects for migration
 
 ## Installation
+
+Requires Python 3.11+ and PostgreSQL 13+.
+
 ```
 pip install flask-postgresql-audit
 ```
@@ -25,7 +28,7 @@ uv add flask-postgresql-audit
 ```
 or install directly from this repo
 ```
-uv add git+https://github.com/higamigu/flask-postgresql-audit --tag v1.1.0
+uv add git+https://github.com/higamigu/flask-postgresql-audit --tag v1.2.0
 ```
 
 The package installs [psycopg 3](https://www.psycopg.org/psycopg3/) as its default
@@ -267,10 +270,41 @@ context.configure(
 
 `reorder_migration_ops` also adds the required `USING` clauses when
 `native_transaction_id` is migrated between `bigint` and `xid8`. When the
-database still has the `1.0.x` exclusion constraint on
-`pga_transaction.native_transaction_id`, autogenerate drops it before creating
-the replacement unique constraint and restores it again on downgrade, so the
-generated migration can be applied as-is.
+database still has the exclusion constraint on
+`pga_transaction.native_transaction_id` used by releases before 1.2.0,
+autogenerate drops it before creating the replacement unique constraint and
+restores it again on downgrade (recreating the `btree_gist` extension if
+needed), so the generated migration can be applied as-is.
+
+### Upgrading to 1.2.0 or later?
+
+1.2.0 requires **PostgreSQL 13 or newer** for `pg_current_xact_id()` and the
+`xid8` type.
+
+Generate and apply the migration **before** deploying the new package version.
+1.2.0 writes `xid8` values into `native_transaction_id`, so audited writes fail
+until the column has been migrated from `bigint`. Use `reorder_migration_ops`
+(see above) so the generated migration includes the `USING` clauses and the
+constraint swap.
+
+The old exclusion constraint allowed the same `native_transaction_id` to appear
+more than once when the rows were over an hour apart. This can happen after
+restoring a dump into a new cluster, which resets the transaction counter. The
+new unique constraint does not allow it. Autogenerate warns when such rows
+exist; resolve them before running the migration. To find them:
+
+```sql
+SELECT native_transaction_id, array_agg(id)
+FROM pga_transaction
+GROUP BY native_transaction_id
+HAVING count(*) > 1;
+```
+
+For the same reason, avoid restoring audit tables into a fresh cluster with
+`pg_dump`/`pg_restore` and then continuing to write to them: new transaction
+IDs can collide with old rows, and those activities are recorded without a
+`transaction_id`. `pg_upgrade` keeps the transaction counter and is not
+affected.
 
 ## Extensions
 
