@@ -64,7 +64,3 @@ uv.lock
 
 # VSCode
 .vscode
-
-# Agents
-.agents
-AGENTS.md
