@@ -3,7 +3,7 @@
 Here you can see the full list of changes between each Flask-PostgreSQL-Audit
 release.
 
-## Unreleased
+## 1.3.3 (2026-12-22)
 
 -   Do not leave an unused `pga_transaction` row for `Session` writes to tables that are not audited. Since 1.3.0, each transaction with only such writes added one. If these writes change audited tables through a trigger or cascade, the row is still written, with the actor. To find out, each such write with an actor or client address is now followed by one statement instead of preceded by two, and the transaction sends three more when it commits. A write that involves an audited model can still leave an unused row if it records no activity, for example if it matches no row, changes only excluded columns, or only adds a child to a collection of an audited object. **Behaviour change**: if only a deferred constraint trigger changes an audited table, during the commit, its activity no longer has an actor. **Behaviour change**: if the actor changes within a transaction, all its activities now usually get the actor of the first `Session` write that targets or changes an audited table, not of the first `Session` write of any kind. Commit before you switch to another actor. The README explains how to delete the existing unused rows (#168).
 -   Do not fail `Session` writes to unaudited tables until `pga_transaction.native_transaction_id` is migrated to `xid8`. This was the case since 1.3.0; now they log one warning and succeed. Until the migration, changes that such a write causes in audited tables through a trigger or cascade have no `transaction_id`, as before 1.3.0. Writes to audited tables and textual SQL still raise `ImproperlyConfigured` (#169).
