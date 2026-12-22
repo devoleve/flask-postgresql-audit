@@ -3,7 +3,7 @@
 Here you can see the full list of changes between each Flask-PostgreSQL-Audit
 release.
 
-## Unreleased
+## 1.3.0 (2026-12-22)
 
 -   **Upgrade note:** Composite primary-key `row_key` values are sorted by database column name in `get_pk_values()` and `fetch_activity(instance)` lookups instead of using physical or model column order, so mismatched key column order no longer misses activity or returns another record's history. Existing composite-key activity rows keep their old `row_key` order; regenerate and apply migrations to update `get_pk_values()` and reorder historical rows if needed.
 -   Declare `sqlalchemy>=2.0.45` as a direct dependency and raise the `psycopg[binary]` minimum to `>=3.2.1`, so the supported SQLAlchemy minimum includes the late-model support added in 1.3.0. Add CI coverage for the lowest declared dependency versions and the latest SQLAlchemy 2.0.x release.
