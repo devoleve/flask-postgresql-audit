@@ -3,7 +3,7 @@
 Here you can see the full list of changes between each Flask-PostgreSQL-Audit
 release.
 
-## Unreleased
+## 1.3.2 (2026-12-22)
 
 -   Do not fail migrations that write through a `Session` before `pga_transaction` exists, after it is dropped, or before its `native_transaction_id` column is changed to `xid8`. Since 1.3.0, this broke upgrading an empty database if an older revision contained such a write (#160).
 -   Resume auditing in an open transaction when `pg_audit_enabled` is set back to `True`. Before, writes were not recorded until the next transaction if the current one began while it was `False` (#149).
